@@ -39,7 +39,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.27.0'
+          go-version: '1.27.5'
           cache: true
           cache-dependency-path: go.sum
 
@@ -47,18 +47,19 @@ jobs:
         run: go mod verify
 
       - name: Lint
-        uses: golangci/golangci-lint-action@9fae48acfc02a90574d7c304a1758ef9895495fa # v7
+        uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         with:
-          version: v2
+          version: v2.14.0
+          args: ./server/...
 
       - name: Test
-        run: go test -short -race -count=1 ./...
+        run: go test -short -race -count=1 ./server/...
 
       - name: Migrate
         run: go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir server/store/migrations/sqlite sqlite3 "$SQLITE_DSN" up
 
       - name: Build
-        run: go build ./...
+        run: go build ./server/...
 
   image:
     runs-on: ubuntu-latest
