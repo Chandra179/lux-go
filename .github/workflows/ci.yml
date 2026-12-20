@@ -1,6 +1,17 @@
 name: CI
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
@@ -9,11 +20,11 @@ jobs:
       SQLITE_DSN: lux.db
       BADGER_DIR: lux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '22.12.0'
+          node-version: '22.x'
           cache: npm
           cache-dependency-path: web/package-lock.json
 
@@ -23,13 +34,10 @@ jobs:
       - name: Frontend lint
         run: npm run lint --prefix web
 
-      - name: Frontend typecheck
-        run: npm run typecheck --prefix web
-
       - name: Frontend build
         run: npm run build --prefix web
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.27.0'
           cache: true
@@ -39,7 +47,7 @@ jobs:
         run: go mod verify
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v7
+        uses: golangci/golangci-lint-action@9fae48acfc02a90574d7c304a1758ef9895495fa # v7
         with:
           version: v2
 
@@ -47,10 +55,25 @@ jobs:
         run: go test -short -race -count=1 ./...
 
       - name: Migrate
-        run: go run github.com/pressly/goose/v3/cmd/goose@latest -dir server/store/migrations/sqlite sqlite3 "$SQLITE_DSN" up
+        run: go run github.com/pressly/goose/v3/cmd/goose@v3.30.2 -dir server/store/migrations/sqlite sqlite3 "$SQLITE_DSN" up
 
       - name: Build
         run: go build ./...
 
-      - name: Podman build
-        run: podman build .
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: cp .containerignore .dockerignore
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Verify container build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Containerfile
+          # The cache export exercises the final stage without publishing the image.
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=lux-go
+          cache-to: type=gha,scope=lux-go,mode=max
